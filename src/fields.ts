@@ -42,6 +42,7 @@ export const fields: Record<Kind, Field[]> = {
   ],
   route: [
     text('origin', '起点'), text('destination', '终点'),
+    text('originRegion', '起点城市（百度，可选）'), text('destinationRegion', '终点城市（百度，可选）'),
     text('fromCoord', '高德起点坐标（经度,纬度）'), text('toCoord', '高德终点坐标（经度,纬度）'),
     text('distance', '路线距离（公里）'), text('duration', '预计驾驶时间'), text('scope', '适用范围'),
     select('estimate', '里程与用时状态', '规划估算', '已手动复核'), field('distanceMin', '最短里程（公里）', 'number'),

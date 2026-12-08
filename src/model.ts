@@ -170,7 +170,8 @@ export function summarizeBudget(records: Record<string, string>[]): Record<strin
   return result;
 }
 
-export function navigationLinks(origin: string, destination: string, mobile = false, fromCoord = '', toCoord = '', android = false) {
+export function navigationLinks(origin: string, destination: string, mobile = false, fromCoord = '', toCoord = '', android = false,
+  originRegion = '全国', destinationRegion = '全国') {
   if (!origin.trim() || !destination.trim()) return [];
   const coord = (value: string) => {
     const [lon, lat] = value.split(',').map(Number);
@@ -182,7 +183,8 @@ export function navigationLinks(origin: string, destination: string, mobile = fa
     params.set('from', fromCoord + ',' + origin.replaceAll(',', ' '));
     params.set('to', toCoord + ',' + destination.replaceAll(',', ' '));
   }
-  const baidu = new URLSearchParams({ origin, destination, mode: 'driving', output: 'html', src: 'webapp.travel-os.travel-os' });
+  const baidu = new URLSearchParams({ origin, destination, origin_region: originRegion || '全国',
+    destination_region: destinationRegion || '全国', mode: 'driving', output: 'html', src: 'webapp.travel-os.travel-os' });
   const links = [
     routeSupported ? { label: '高德路线', url: 'https://uri.amap.com/navigation?' + params } :
       { label: '高德地图（搜终点）', url: 'https://uri.amap.com/search?' +

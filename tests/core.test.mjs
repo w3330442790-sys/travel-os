@@ -38,6 +38,9 @@ test('navigation requires two places and encodes user labels', () => {
   const links = navigationLinks('A&B', '大理', true);
   assert.equal(new URL(links[0].url).searchParams.get('keyword'), '大理');
   assert.equal(new URL(links.find(item => item.url.startsWith('https://api.map.baidu.com')).url).searchParams.get('origin'), 'A&B');
+  const crossCity = navigationLinks('甲地', '乙地', false, '', '', false, '甲城', '乙城')[1];
+  assert.equal(new URL(crossCity.url).searchParams.get('destination_region'), '乙城');
+  assert.equal(new URL(links.find(item => item.url.startsWith('https://api.map.baidu.com')).url).searchParams.get('origin_region'), '全国');
   assert.ok(links.some(item => item.url.startsWith('baidumap:')));
   assert.ok(navigationLinks('甲地', '乙地', true, '116.1,39.9', '116.2,39.8')
     .some(item => item.url.startsWith('iosamap://navi?')));

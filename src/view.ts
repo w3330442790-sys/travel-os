@@ -403,11 +403,13 @@ export class TravelView extends ItemView {
     if (kind === 'food' && (f.restaurant || f.features)) parent.createEl('p', { text: [f.restaurant, f.features].filter(Boolean).join(' · ') });
     const actions = parent.createDiv({ cls: 'tos-actions' });
     button(actions, '详情', () => this.showRecord(item, origin));
-    if (kind === 'route') this.mapLinks(actions, f.origin, f.destination, f.fromCoord, f.toCoord);
+    if (kind === 'route') this.mapLinks(actions, f.origin, f.destination, f.fromCoord, f.toCoord, f.originRegion, f.destinationRegion);
   }
 
-  private mapLinks(parent: HTMLElement, origin: string, destination: string, fromCoord?: string, toCoord?: string): void {
-    for (const { label, url } of navigationLinks(origin || '', destination || '', Platform.isMobile, fromCoord, toCoord, Platform.isAndroidApp)) {
+  private mapLinks(parent: HTMLElement, origin: string, destination: string, fromCoord?: string, toCoord?: string,
+    originRegion?: string, destinationRegion?: string): void {
+    for (const { label, url } of navigationLinks(origin || '', destination || '', Platform.isMobile, fromCoord, toCoord,
+      Platform.isAndroidApp, originRegion, destinationRegion)) {
       link(parent, label, url);
     }
   }
@@ -433,7 +435,7 @@ export class TravelView extends ItemView {
         new URLSearchParams({ query: term, region: f.city || '全国', output: 'html', src: 'webapp.travel-os.travel-os' }));
       if (origin && origin !== term) this.mapLinks(bar, origin, term);
     }
-    if (kind === 'route') this.mapLinks(bar, f.origin, f.destination, f.fromCoord, f.toCoord);
+    if (kind === 'route') this.mapLinks(bar, f.origin, f.destination, f.fromCoord, f.toCoord, f.originRegion, f.destinationRegion);
     button(bar, '打开笔记', () => { modal.close(); openFile(this.app, item); });
     button(bar, '编辑', () => { modal.close(); new RecordEditor(this.plugin, kind, item.record.trip, item).open(); }, true);
   }
