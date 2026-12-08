@@ -1,0 +1,24 @@
+{
+  "name": "travel-os",
+  "version": "0.1.0",
+  "description": "Local-first travel planning for Obsidian",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs",
+    "check:version": "node scripts/version.mjs",
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "package": "npm run check:version && npm run build && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "esbuild": "0.25.12",
+    "linkedom": "0.18.12",
+    "obsidian": "1.11.4",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "moment": "2.31.0"
+  }
+}

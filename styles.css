@@ -1,0 +1,145 @@
+.travel-os {
+  --tos-ink: var(--text-normal);
+  --tos-muted: var(--text-muted);
+  --tos-line: var(--background-modifier-border);
+  --tos-panel: var(--background-primary);
+  --tos-primary: #168778;
+  --tos-pale: color-mix(in srgb, var(--tos-primary) 10%, var(--background-primary));
+  background: var(--background-secondary);
+  color: var(--tos-ink);
+  padding: 0 !important;
+  overflow: auto;
+}
+.travel-os, .travel-os-modal { container-type: inline-size; }
+.travel-os .tos-wrap {
+  width: min(1220px, 100%);
+  box-sizing: border-box;
+  padding: 22px clamp(14px, 4vw, 40px) 44px;
+  margin: 0 auto;
+}
+.travel-os h1, .travel-os h2, .travel-os h3, .travel-os h4,
+.travel-os p { margin-top: 0; }
+.travel-os h1 { font-size: clamp(2.1rem, 6vw, 3.55rem); line-height: 1.05; letter-spacing: -0.04em; margin-bottom: 14px; }
+.travel-os h2 { margin-bottom: 14px; }
+.travel-os h3 { font-size: 1.14rem; margin-bottom: 14px; }
+.travel-os h4 { font-size: 1rem; margin-bottom: 8px; }
+.travel-os p { margin-bottom: 10px; }
+.travel-os .tos-top,
+.travel-os .tos-toolbar,
+.travel-os .tos-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.travel-os .tos-top { justify-content: space-between; margin-bottom: 16px; gap: 12px; }
+.travel-os .tos-top .tos-brand { font-size: 1.23rem; font-weight: 780; color: var(--tos-ink); background: transparent; box-shadow: none; padding-inline: 0; }
+.travel-os .tos-toolbar { margin: 14px 0; }
+.travel-os .tos-toolbar input[type="search"] { flex: 1 1 240px; min-width: min(180px, 100%); }
+.travel-os button, .travel-os .tos-link, .travel-os select, .travel-os input, .travel-os-modal button { min-height: 36px; }
+.travel-os button, .travel-os-modal button { white-space: normal; height: auto; line-height: 1.25; }
+.travel-os button[aria-pressed="true"] { background: var(--tos-pale); color: var(--tos-ink); box-shadow: inset 0 -2px var(--tos-primary); }
+.travel-os .tos-actions { margin-block: 10px 2px; }
+.travel-os .tos-top .tos-actions, .travel-os .tos-toolbar .tos-actions { margin: 0; }
+.travel-os .tos-link { display: inline-flex; align-items: center; padding-inline: 9px; }
+.travel-os .tos-hero {
+  position: relative;
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 21px;
+  margin-bottom: 18px;
+  min-height: 230px;
+  background: radial-gradient(ellipse at 88% 4%, #348b77 0%, transparent 47%),
+    linear-gradient(135deg, #102e38 7%, #214e54 65%, #436b61 100%);
+  color: #fff;
+}
+.travel-os .tos-hero > img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: center 55%; inset: 0; z-index: -2; }
+.travel-os .tos-hero:after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #071f29e8, #0a303760 75%, #071f2915); z-index: -1; }
+.travel-os .tos-hero-text { padding: clamp(22px, 5vw, 44px); }
+.travel-os .tos-hero-text p { color: #e0f2ee; max-width: 66ch; }
+.travel-os .tos-hero-text h1 { color: #fff; }
+.travel-os .tos-hero button { background: #e1f0ed; color: #102e32; }
+.travel-os .tos-hero button.mod-cta { background: #8ce1ca; color: #092d27; }
+.travel-os .tos-grid, .travel-os .tos-card-grid, .travel-os .tos-gallery {
+  display: grid; gap: 14px; margin-bottom: 16px; align-items: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.travel-os .tos-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 252px), 1fr)); }
+.travel-os .tos-gallery { grid-template-columns: repeat(auto-fit, minmax(min(100%, 162px), 1fr)); }
+.travel-os .tos-panel {
+  min-width: 0;
+  border-radius: 16px;
+  border: 1px solid var(--tos-line);
+  background: var(--tos-panel);
+  box-shadow: 0 3px 14px #15242e0a;
+  padding: clamp(13px, 3vw, 20px);
+  margin-bottom: 15px;
+  overflow-wrap: anywhere;
+}
+.travel-os .tos-grid > .tos-panel, .travel-os .tos-card-grid > .tos-panel { margin-bottom: 0; }
+.travel-os .tos-muted { color: var(--tos-muted); }
+.travel-os .tos-trip-card {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  text-align: left;
+  border: 1px solid var(--tos-line);
+  border-radius: 16px;
+  background: var(--tos-panel);
+  color: var(--tos-ink);
+}
+.travel-os .tos-trip-card:hover { box-shadow: 0 0 0 2px var(--tos-primary); }
+.travel-os .tos-trip-image {
+  height: 145px;
+  background: radial-gradient(ellipse at 22% 4%, #88c7a9 0%, transparent 45%), linear-gradient(147deg,#184151,#6da69d 54%,#b3b889);
+}
+.travel-os .tos-trip-image img { width: 100%; height: 100%; object-fit: cover; }
+.travel-os .tos-trip-description { display: grid; gap: 7px; padding: 15px; line-height: 1.4; }
+.travel-os .tos-trip-description strong { font-size: 1.1rem; }
+.travel-os .tos-trip-description span { color: var(--tos-muted); }
+.travel-os .tos-gallery figure { margin: 0; }
+.travel-os .tos-gallery img, .travel-os .tos-panel > img, .travel-os-modal .modal-content > img {
+  display: block; width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px;
+}
+.travel-os .tos-gallery img { aspect-ratio: 4 / 3; }
+.travel-os .tos-gallery figcaption { margin-top: 5px; color: var(--tos-muted); font-size: var(--font-ui-small); }
+.travel-os .tos-calendar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 78px), 1fr)); gap: 6px; margin-bottom: 10px; }
+.travel-os .tos-calendar button { padding-inline: 3px; }
+.travel-os .tos-facts, .travel-os-modal .tos-facts {
+  display: grid; grid-template-columns: minmax(72px, 1fr) minmax(0, 2.3fr);
+  gap: 5px 12px; margin-block: 10px; overflow-wrap: anywhere;
+}
+.travel-os .tos-facts dt, .travel-os-modal .tos-facts dt { color: var(--text-muted); }
+.travel-os .tos-facts dd, .travel-os-modal .tos-facts dd { margin: 0; white-space: pre-line; }
+.travel-os .tos-preline { white-space: pre-line; }
+.travel-os .tos-alert { border-inline-start: 3px solid var(--text-warning); padding: 6px 10px; background: var(--background-secondary); overflow-wrap: anywhere; }
+.travel-os .tos-route-chain { padding: 0; list-style-type: none; display: flex; flex-wrap: wrap; gap: 9px; }
+.travel-os .tos-route-chain li { border-radius: 10px; border: 1px solid var(--tos-line); padding: 7px 10px; background: var(--tos-pale); }
+.travel-os .tos-itinerary-row, .travel-os .tos-clean li { padding-block: 9px; border-bottom: 1px solid var(--tos-line); }
+.travel-os .tos-itinerary-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; align-items: center; }
+.travel-os .tos-itinerary-row > button { justify-self: start; text-align: start; }
+.travel-os .tos-clean > li > button { margin-inline-start: 8px; }
+.travel-os .tos-clean { padding-inline-start: 21px; }
+.travel-os .tos-query { margin-top: 10px; border-top: 1px solid var(--tos-line); padding-top: 10px; }
+.travel-os .tos-report { margin-block: 6px; }
+.travel-os .tos-chart { display: grid; gap: 10px; margin-bottom: 16px; }
+.travel-os .tos-bars { display: grid; gap: 3px; }
+.travel-os .tos-bar { display: grid; grid-template-columns: 4.5em minmax(52px, 1fr) minmax(75px, auto); gap: 8px; align-items: center; }
+.travel-os .tos-bar progress { width: 100%; height: 10px; accent-color: var(--tos-primary); }
+.travel-os .tos-bar span { font-size: var(--font-ui-small); }
+.travel-os .tos-ai-response { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 8px; }
+.travel-os .tos-form, .travel-os-modal .tos-form { display: grid; gap: 14px; }
+.travel-os-modal .tos-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 15px; }
+.travel-os-modal .tos-wide { grid-column: 1 / -1; }
+.travel-os-modal .tos-field { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.travel-os-modal .tos-field input:not([type=checkbox]), .travel-os-modal .tos-field textarea, .travel-os-modal .tos-field select { width: 100%; min-width: 0; }
+.travel-os-modal .tos-field input[type=checkbox] { justify-self: start; }
+.travel-os-modal .tos-actions { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.travel-os-modal .tos-order li > span { display: inline-block; margin-inline-end: 8px; }
+.travel-os-modal .tos-order li > button { margin: 2px; }
+.tos-error { color: var(--text-error); }
+@container (max-width: 480px) {
+  .travel-os .tos-itinerary-row, .travel-os-modal .tos-form-grid { grid-template-columns: 1fr; }
+  .travel-os .tos-toolbar > button, .travel-os .tos-actions > button, .travel-os .tos-calendar > button,
+  .travel-os .tos-link, .travel-os-modal button { min-height: 44px; }
+  .travel-os .tos-hero { min-height: 200px; }
+}

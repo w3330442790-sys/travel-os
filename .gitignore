@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+*.local
+data.json
+.obsidian/
+Travel OS/
+private/
+yunnan-*
+task_plan.md
+progress.md
+findings.md

@@ -1,0 +1,84 @@
+import { Notice, Plugin, TFile } from 'obsidian';
+import { errorText } from './editor.ts';
+import { ROOT } from './model.ts';
+import { defaults, OnlineServices, type Services } from './services.ts';
+import { TravelSettings } from './settings.ts';
+import { TravelStore } from './store.ts';
+import { TRAVEL_VIEW, TravelView } from './view.ts';
+
+export default class TravelOS extends Plugin {
+  store!: TravelStore;
+  online!: OnlineServices;
+  settings: Services = defaults;
+  ready!: Promise<void>;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  private writeSettings: Promise<void> = Promise.resolve();
+
+  async onload(): Promise<void> {
+    const saved = await this.loadData() as Partial<Services> | null;
+    this.settings = Object.fromEntries(Object.entries(defaults).map(([key, value]) =>
+      [key, typeof saved?.[key as keyof Services] === 'string' ? saved[key as keyof Services] : value])) as Services;
+    this.store = new TravelStore(this.app);
+    this.online = new OnlineServices(this.app, this.store, () => this.settings);
+    this.registerView(TRAVEL_VIEW, leaf => new TravelView(leaf, this));
+    this.addSettingTab(new TravelSettings(this.app, this));
+    this.addRibbonIcon('compass', 'Travel OS', () => this.open());
+    this.addCommand({ id: 'open-dashboard', name: '打开旅行控制台', callback: () => this.open() });
+    this.addCommand({ id: 'backup-vault', name: '创建旅行数据备份', callback: () => this.backup() });
+    this.ready = this.store.initialize().catch(reason => {
+      new Notice('Travel OS：' + errorText(reason), 6500);
+    });
+    const relevant = (file: { path: string }) => !file.path.startsWith(ROOT + '/Backups/') &&
+      (file.path.startsWith(ROOT + '/') || file.path.endsWith('.md'));
+    const changed = (file: { path: string }) => { if (relevant(file)) this.schedule(); };
+    this.registerEvent(this.app.vault.on('create', changed));
+    this.registerEvent(this.app.vault.on('modify', changed));
+    this.registerEvent(this.app.vault.on('delete', changed));
+    this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+      if (relevant(file) || relevant({ path: oldPath })) this.schedule();
+      if (file instanceof TFile) this.schedule();
+    }));
+    this.registerEvent(this.app.metadataCache.on('changed', file => {
+      if (file.path.endsWith('.md') && this.app.metadataCache.getFileCache(file)?.frontmatter?.travel_os === 1) this.schedule();
+    }));
+    this.app.workspace.onLayoutReady(() => this.schedule());
+  }
+
+  onunload(): void {
+    clearTimeout(this.refreshTimer);
+  }
+
+  private schedule(): void {
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => {
+      void this.store.run(() => this.store.refresh()).then(() => this.redraw()).catch(reason => new Notice(errorText(reason)));
+    }, 240);
+  }
+
+  redraw(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(TRAVEL_VIEW)) {
+      if (leaf.view instanceof TravelView) leaf.view.draw();
+    }
+  }
+
+  private open(): void {
+    void (async () => {
+      const leaf = this.app.workspace.getLeavesOfType(TRAVEL_VIEW)[0] || this.app.workspace.getLeaf('tab');
+      if (leaf.view.getViewType() !== TRAVEL_VIEW) await leaf.setViewState({ type: TRAVEL_VIEW, active: true });
+      await this.app.workspace.revealLeaf(leaf);
+    })().catch(reason => new Notice(errorText(reason)));
+  }
+
+  backup(): void {
+    void this.ready.then(() => this.store.backup()).then(path => new Notice('已备份到 ' + path, 7500))
+      .catch(reason => new Notice(errorText(reason)));
+  }
+
+  async configure(key: keyof Services, value: string): Promise<void> {
+    this.settings = { ...this.settings, [key]: value.trim() };
+    const snapshot = this.settings;
+    const pending = this.writeSettings.then(() => this.saveData(snapshot));
+    this.writeSettings = pending.catch(reason => { new Notice(errorText(reason)); });
+    await this.writeSettings;
+  }
+}

@@ -1,0 +1,214 @@
+import { Modal, Notice, type App } from 'obsidian';
+import { fields, labels, type Field, type Kind } from './fields.ts';
+import { createRecord, dateOffset, validDate } from './model.ts';
+import { randomId, type Entry } from './store.ts';
+import type TravelOS from './main.ts';
+
+export type HotelPrivate = { status: string; number: string };
+const emptyBooking = { status: '', number: '' };
+export function booking(app: App, id: string): HotelPrivate {
+  const data: unknown = app.loadLocalStorage('travel-os/booking/' + id);
+  if (!data || typeof data !== 'object') return emptyBooking;
+  const item = data as Partial<HotelPrivate>;
+  return { status: typeof item.status === 'string' ? item.status : '', number: typeof item.number === 'string' ? item.number : '' };
+}
+
+export function button(parent: HTMLElement, label: string, callback: () => void, primary = false): HTMLButtonElement {
+  const result = parent.createEl('button', { text: label, cls: primary ? 'mod-cta' : '' });
+  result.type = 'button';
+  result.addEventListener('click', callback);
+  return result;
+}
+
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : '操作失败，请重试';
+}
+
+export class RecordEditor extends Modal {
+  private readonly draft: Record<string, string>;
+  private privateInfo: HotelPrivate;
+  constructor(private plugin: TravelOS, private kind: Kind, private trip: string,
+    private existing?: Entry, initial: Record<string, string> = {}) {
+    super(plugin.app);
+    this.draft = { ...initial, ...existing?.record.fields };
+    this.privateInfo = existing && kind === 'hotel' ? { ...booking(this.app, existing.record.id) } : { ...emptyBooking };
+  }
+
+  onOpen(): void {
+    this.modalEl.addClass('travel-os-modal');
+    this.setTitle((this.existing ? '编辑' : '新增') + labels[this.kind]);
+    const form = this.contentEl.createEl('form', { cls: 'tos-form' });
+    const stack = form.createDiv({ cls: 'tos-form-grid' });
+    for (const field of [{ key: 'name', label: '名称', required: true }, ...fields[this.kind]]) this.field(stack, field);
+    if (this.kind === 'hotel') {
+      const status = stack.createEl('label', { text: '订单状态（仅本机）' }).createEl('select');
+      for (const value of ['', '待预订', '已预订', '已入住', '已退房', '已取消']) status.createEl('option', { text: value || '—', value });
+      status.value = this.privateInfo.status;
+      status.onchange = () => { this.privateInfo.status = status.value; };
+      const number = stack.createEl('label', { text: '订单编号（仅本机）' }).createEl('input', { type: 'password' });
+      number.value = this.privateInfo.number;
+      number.autocomplete = 'off';
+      number.oninput = () => { this.privateInfo.number = number.value.trim(); };
+    }
+    const error = form.createDiv({ cls: 'tos-error', attr: { role: 'alert' } });
+    const row = form.createDiv({ cls: 'tos-actions' });
+    const save = row.createEl('button', { text: '保存到 Vault', cls: 'mod-cta', type: 'submit' });
+    button(row, '取消', () => this.close());
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (save.disabled) return;
+      save.disabled = true;
+      void this.commit().then(() => this.close()).catch(reason => error.setText(errorText(reason)))
+        .finally(() => { save.disabled = false; });
+    };
+  }
+
+  private field(parent: HTMLElement, field: Field): void {
+    const value = this.draft[field.key] || '';
+    const container = parent.createDiv({ cls: field.type === 'memo' || field.type === 'relations' ? 'tos-wide tos-field' : 'tos-field' });
+    const label = container.createEl('label', { text: field.label });
+    const id = 'travel-field-' + field.key;
+    label.htmlFor = id;
+    if (field.type === 'relation' || field.type === 'relations') {
+      this.relation(container, id, field, value);
+      return;
+    }
+    const input = field.type === 'memo' ? container.createEl('textarea', { attr: { rows: '3' } }) :
+      field.type === 'select' ? container.createEl('select') :
+      container.createEl('input', { type: field.type === 'check' ? 'checkbox' : field.type === 'image' ? 'text' : field.type || 'text' });
+    input.id = id;
+    if (input instanceof HTMLSelectElement) {
+      input.createEl('option', { text: '—', value: '' });
+      for (const option of field.options || []) input.createEl('option', { text: option, value: option });
+    }
+    if (input instanceof HTMLInputElement && field.type === 'number') {
+      input.min = '0';
+      input.step = 'any';
+    }
+    if (input instanceof HTMLInputElement && field.type === 'check') input.checked = value === 'true';
+    else input.value = value;
+    input.required = Boolean(field.required);
+    input.oninput = () => {
+      this.draft[field.key] = field.type === 'check' && input instanceof HTMLInputElement ?
+        (input.checked ? 'true' : '') : input.value;
+    };
+    if (field.type === 'image') {
+      input.setAttribute('placeholder', 'Vault 内图片路径');
+      const picker = container.createEl('input', { type: 'file', attr: {
+        accept: 'image/jpeg,image/png,image/webp,image/gif,image/avif', 'aria-label': '导入本地图片'
+      } });
+      picker.onchange = () => {
+        const file = picker.files?.[0];
+        if (!file) return;
+        picker.disabled = true;
+        void this.plugin.store.importImage(file).then(path => {
+          this.draft[field.key] = path;
+          input.value = path;
+        }).catch(error => new Notice(errorText(error))).finally(() => { picker.disabled = false; });
+      };
+    }
+  }
+
+  private relation(parent: HTMLElement, id: string, field: Field, value: string): void {
+    const items = this.plugin.store.list().filter(item => item.record.kind === field.kind &&
+      (item.record.trip === this.trip || field.kind === 'spot' || field.kind === 'food'));
+    const select = parent.createEl('select', { attr: { id } });
+    select.createEl('option', { text: field.type === 'relations' ? '添加一条…' : '未关联', value: '' });
+    for (const { record } of items) select.createEl('option', {
+      text: [record.fields.name, record.fields.city, record.fields.checkin].filter(Boolean).join(' · '), value: record.id
+    });
+    const unavailable = (key: string) => '已移除的记录 · ' + key;
+    if (field.type === 'relation') {
+      if (value && !items.some(item => item.record.id === value)) select.createEl('option', { text: unavailable(value), value });
+      select.value = value;
+      select.onchange = () => { this.draft[field.key] = select.value; };
+      return;
+    }
+    const ordered = value.split(',').filter(Boolean);
+    const list = parent.createEl('ol', { cls: 'tos-order' });
+    const draw = () => {
+      list.empty();
+      ordered.forEach((key, index) => {
+        const row = list.createEl('li');
+        row.createSpan({ text: items.find(item => item.record.id === key)?.record.fields.name || unavailable(key) });
+        const move = (offset: number) => {
+          [ordered[index], ordered[index + offset]] = [ordered[index + offset], ordered[index]];
+          draw();
+        };
+        const up = button(row, '上移', () => move(-1));
+        const down = button(row, '下移', () => move(1));
+        up.disabled = index === 0;
+        down.disabled = index === ordered.length - 1;
+        button(row, '移除', () => { ordered.splice(index, 1); draw(); });
+      });
+      this.draft[field.key] = ordered.join(',');
+    };
+    select.onchange = () => {
+      if (select.value && !ordered.includes(select.value)) ordered.push(select.value);
+      select.value = '';
+      draw();
+    };
+    draw();
+  }
+
+  private async commit(): Promise<void> {
+    for (const field of fields[this.kind]) {
+      const value = this.draft[field.key];
+      if (field.required && !value?.trim()) throw new Error('请填写' + field.label);
+      if (field.type === 'date' && value && !validDate(value)) throw new Error(field.label + '无效');
+    }
+    if (this.draft.start && this.draft.end && this.draft.start > this.draft.end) throw new Error('结束日期必须在开始日期之后');
+    if (this.draft.checkin && this.draft.checkout && this.draft.checkin >= this.draft.checkout) throw new Error('退房日期必须晚于入住日期');
+    if (this.draft.currency && !/^[A-Za-z]{3}$/.test(this.draft.currency.trim())) throw new Error('请输入三字母货币代码，例如 CNY');
+    if (this.draft.image && !this.plugin.store.imageFile(this.draft.image)) throw new Error('请填写可读取的 Vault 图片路径');
+    if (this.kind === 'route') {
+      const previous = this.existing?.record.fields || {};
+      for (const [label, min, max, unit] of [
+        ['distance', 'distanceMin', 'distanceMax', ''], ['duration', 'minutesMin', 'minutesMax', ' 分钟']
+      ] as const) {
+        if (this.draft[min] && this.draft[max] && +this.draft[min] > +this.draft[max]) {
+          throw new Error('预计驾驶时间和路线里程的上限必须大于或等于下限');
+        }
+        const changedRange = this.draft[min] !== previous[min] || this.draft[max] !== previous[max];
+        const changedLabel = this.draft[label] !== previous[label];
+        if (changedRange) {
+          const values = [...new Set([this.draft[min], this.draft[max]].filter(Boolean))];
+          if (values.length) this.draft[label] = values.join('–') + unit;
+        } else if (changedLabel) {
+          delete this.draft[min];
+          delete this.draft[max];
+        }
+      }
+    }
+    const id = this.existing?.record.id || this.kind + '-' + randomId();
+    const record = createRecord(this.kind, id, this.trip, this.draft);
+    await this.plugin.store.save(record, this.existing);
+    if (this.kind === 'hotel') this.app.saveLocalStorage('travel-os/booking/' + id, this.privateInfo);
+    this.plugin.redraw();
+  }
+}
+
+export class CopyDayModal extends Modal {
+  constructor(private readonly plugin: TravelOS, private readonly entry: Entry, private readonly onSaved: (date: string) => void) {
+    super(plugin.app);
+  }
+  onOpen(): void {
+    this.setTitle('复制每日行程');
+    const form = this.contentEl.createEl('form');
+    const input = form.createEl('label', { text: '目标日期 ' }).createEl('input', { type: 'date' });
+    input.value = dateOffset(this.entry.record.fields.date, 1);
+    input.required = true;
+    const error = form.createDiv({ cls: 'tos-error', attr: { role: 'alert' } });
+    const submit = form.createEl('button', { text: '复制', cls: 'mod-cta', type: 'submit' });
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!validDate(input.value) || submit.disabled) return;
+      submit.disabled = true;
+      const date = input.value;
+      void this.plugin.store.copyDay(this.entry, date).then(() => {
+        this.onSaved(date);
+        this.close();
+      }).catch(reason => error.setText(errorText(reason))).finally(() => { submit.disabled = false; });
+    };
+  }
+}
