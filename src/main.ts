@@ -24,6 +24,12 @@ export default class TravelOS extends Plugin {
     this.addSettingTab(new TravelSettings(this.app, this));
     this.addRibbonIcon('compass', 'Travel OS', () => this.open());
     this.addCommand({ id: 'open-dashboard', name: '打开旅行控制台', callback: () => this.open() });
+    this.addCommand({ id: 'refresh-notes', name: '刷新旅行记录', callback: () => {
+      void this.ready.then(() => this.store.run(() => this.store.refresh(true))).then(() => {
+        this.redraw();
+        new Notice('旅行记录已重新读取');
+      }).catch(reason => new Notice(errorText(reason)));
+    } });
     this.addCommand({ id: 'backup-vault', name: '创建旅行数据备份', callback: () => this.backup() });
     this.ready = this.store.initialize().catch(reason => {
       new Notice('Travel OS：' + errorText(reason), 6500);

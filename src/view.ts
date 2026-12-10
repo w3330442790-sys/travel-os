@@ -1,6 +1,7 @@
 import { ItemView, Modal, Platform, TFile, type WorkspaceLeaf } from 'obsidian';
 import { booking, button, CopyDayModal, RecordEditor } from './editor.ts';
 import { fields, labels, type Kind } from './fields.ts';
+import { dayGuide, guidePath, placeQuery, routeStops } from './guide.ts';
 import { dateOffset, daysUntil, moneyFormat, navigationLinks, today, validDate, weekday } from './model.ts';
 import { assistantPanel, asyncButton, budgetPanel, card, facts, hotelStatus, link, openFile, queryPanel } from './panels.ts';
 import type TravelOS from './main.ts';
@@ -15,14 +16,9 @@ const routeStamp = (entry: Entry) => {
   const f = entry.record.fields;
   const km = f.distance || [f.distanceMin, f.distanceMax].filter(Boolean).join('—');
   const duration = f.duration || [f.minutesMin, f.minutesMax].filter(Boolean).join('—') + ' 分钟';
-  return [km && km + ' 公里', duration.trim() !== '分钟' && duration, f.estimate || (km ? '规划参考' : '')]
+  return [km && km + ' 公里', duration.trim() !== '分钟' && duration,
+    f.toll && '过路费 ' + f.toll, f.estimate || (km ? '规划参考' : '')]
     .filter(Boolean).join(' · ') || '里程和时间待填写';
-};
-const queryText = (entry: Entry) => {
-  const f = entry.record.fields;
-  if (entry.record.kind === 'hotel') return f.address || [f.city, f.area || f.name].filter(Boolean).join(' ');
-  if (entry.record.kind === 'food') return f.address || [f.city, f.restaurant || f.name].filter(Boolean).join(' ');
-  return [f.city, f.name.replace(/（[^）]*）/g, ''), f.location && f.location !== f.city ? f.location : ''].filter(Boolean).join(' ');
 };
 
 export class TravelView extends ItemView {
@@ -209,6 +205,11 @@ export class TravelView extends ItemView {
     const status = distance > 0 ? '距出发 ' + distance + ' 天' : now <= f.end ? '旅途中 · 第 ' + (1 - distance) + ' 天' : '旅行已结束';
     heading.createEl('p', { text: [f.start + ' — ' + f.end, status, f.style].filter(Boolean).join(' · ') });
     const actions = heading.createDiv({ cls: 'tos-actions' });
+    const guide = guidePath(trip.file.parent?.path || '', f.guide);
+    const guideNote = guide && this.app.vault.getAbstractFileByPath(guide);
+    if (guideNote instanceof TFile) {
+      asyncButton(actions, '详细攻略', () => this.app.workspace.getLeaf('tab').openFile(guideNote), true);
+    }
     button(actions, '编辑旅行', () => new RecordEditor(this.plugin, 'trip', '', trip).open());
     asyncButton(actions, '导出攻略', async () => {
       const file = await this.plugin.store.exportTrip(trip);
@@ -290,7 +291,12 @@ export class TravelView extends ItemView {
       const hotel = this.plugin.store.get(d.hotel);
       const row = list.createDiv({ cls: 'tos-itinerary-row' });
       button(row, [d.date.slice(5), d.name].join(' · '), () => this.showDate(d.date));
-      row.createSpan({ text: [driver ? routeStamp(driver) : d.transport, hotel?.record.fields.name].filter(Boolean).join(' · ') });
+      const details = row.createDiv({ cls: 'tos-itinerary-details' });
+      details.createEl('p', { text: driver ? routeStamp(driver) : d.transport || '交通待填写' });
+      if (hotel) {
+        const status = booking(this.app, hotel.record.id).status;
+        details.createEl('small', { text: (status || '住宿候选') + ' · ' + hotel.record.fields.name });
+      }
     }
     budgetPanel(parent, this.plugin, trip, expenses, false);
   }
@@ -316,12 +322,7 @@ export class TravelView extends ItemView {
     button(actions, '打开笔记', () => openFile(this.app, current));
     facts(top, [['出发地', f.origin], ['目的地', f.destination], ['交通', f.transport], ['建议出发', f.departure],
       ['当日预算', f.planned ? moneyFormat(+f.planned, f.currency) : '待设置']]);
-    for (const [label, value] of [['当日安排', f.plan], ['特别提醒', f.warning], ['个人备注', f.notes]]) {
-      if (value) {
-        top.createEl('h4', { text: label });
-        top.createEl('p', { text: value, cls: label === '特别提醒' ? 'tos-alert' : 'tos-preline' });
-      }
-    }
+    this.dailyPlan(top, current);
     const grid = parent.createDiv({ cls: 'tos-grid' });
     const drive = card(grid, '驾驶路线');
     const route = this.plugin.store.get(f.route);
@@ -352,6 +353,28 @@ export class TravelView extends ItemView {
     button(spending, '记一笔', () => new RecordEditor(this.plugin, 'expense', trip.record.id, undefined, {
       date, currency: trip.record.fields.currency || 'CNY'
     }).open(), true);
+  }
+
+  private dailyPlan(parent: HTMLElement, item: Entry): void {
+    const fields = item.record.fields;
+    const layout = parent.createDiv({ cls: 'tos-day-plan' });
+    const render = (note: string) => {
+      const plan = dayGuide(fields, note);
+      layout.empty();
+      for (const [label, value, css] of [
+        ['主要安排', plan.plan, ''], ['备选方案', plan.alternative, 'tos-alternative'],
+        ['用餐计划', plan.meals, ''], ['待核查与提醒', plan.checks, 'tos-checks'],
+        ['特别提醒', fields.checks && fields.warning !== fields.checks ? fields.warning : '', 'tos-checks'],
+        ['个人备注', plan.notes, '']
+      ]) {
+        if (!value) continue;
+        const section = layout.createEl('section', { cls: 'tos-plan-card ' + css });
+        section.createEl('h4', { text: label });
+        section.createEl('p', { text: value, cls: 'tos-preline' });
+      }
+    };
+    render('');
+    if (!fields.meals) void this.app.vault.cachedRead(item.file).then(render).catch(() => undefined);
   }
 
   private libraryPanel(parent: HTMLElement, trip: Entry): void {
@@ -403,7 +426,41 @@ export class TravelView extends ItemView {
     if (kind === 'food' && (f.restaurant || f.features)) parent.createEl('p', { text: [f.restaurant, f.features].filter(Boolean).join(' · ') });
     const actions = parent.createDiv({ cls: 'tos-actions' });
     button(actions, '详情', () => this.showRecord(item, origin));
-    if (kind === 'route') this.mapLinks(actions, f.origin, f.destination, f.fromCoord, f.toCoord, f.originRegion, f.destinationRegion);
+    if (kind === 'route') this.routeMapLinks(parent, f);
+    if (kind === 'hotel') this.placeLinks(actions, kind, f);
+  }
+
+  private routeMapLinks(parent: HTMLElement, route: Record<string, string>): void {
+    const stops = routeStops(route);
+    if (stops.length === 1 && route.origin && route.origin !== stops[0]) {
+      const sameDestination = route.destination === stops[0];
+      this.mapLinks(parent.createDiv({ cls: 'tos-actions' }), route.origin, stops[0], route.fromCoord,
+        sameDestination ? route.toCoord : '', route.originRegion, sameDestination ? route.destinationRegion : '');
+      return;
+    }
+    if (!stops.length) return;
+    const list = parent.createEl('ol', { cls: 'tos-map-stops', attr: { 'aria-label': '按顺序导航到停靠点' } });
+    stops.forEach((stop, index) => {
+      const row = list.createEl('li');
+      row.createEl('strong', { text: stop });
+      const bar = row.createDiv({ cls: 'tos-actions' });
+      const origin = stops[index - 1] || route.origin;
+      if (origin && origin !== stop) {
+        this.mapLinks(bar, origin, stop, '', '', index === 0 ? route.originRegion : '',
+          stop === route.destination ? route.destinationRegion : '');
+      }
+      else this.placeLinks(bar, 'route', { name: stop });
+    });
+  }
+
+  private placeLinks(parent: HTMLElement, kind: Kind, fields: Record<string, string>): string {
+    const term = placeQuery(kind, fields);
+    if (!term) return '';
+    const params = new URLSearchParams({ keyword: term, city: fields.city || '', src: 'travel-os', callnative: Platform.isMobile ? '1' : '0' });
+    link(parent, '高德搜索', 'https://uri.amap.com/search?' + params);
+    link(parent, '百度搜索', 'https://api.map.baidu.com/place/search?' +
+      new URLSearchParams({ query: term, region: fields.city || '全国', output: 'html', src: 'webapp.travel-os.travel-os' }));
+    return term;
   }
 
   private mapLinks(parent: HTMLElement, origin: string, destination: string, fromCoord?: string, toCoord?: string,
@@ -428,14 +485,10 @@ export class TravelView extends ItemView {
     }
     const bar = modal.contentEl.createDiv({ cls: 'tos-actions' });
     if (kind === 'hotel' || kind === 'food' || kind === 'spot') {
-      const term = queryText(item);
-      const params = new URLSearchParams({ keyword: term, city: f.city || '', src: 'travel-os', callnative: Platform.isMobile ? '1' : '0' });
-      link(bar, '高德搜索', 'https://uri.amap.com/search?' + params);
-      link(bar, '百度搜索', 'https://api.map.baidu.com/place/search?' +
-        new URLSearchParams({ query: term, region: f.city || '全国', output: 'html', src: 'webapp.travel-os.travel-os' }));
-      if (origin && origin !== term) this.mapLinks(bar, origin, term);
+      const term = this.placeLinks(bar, kind, f);
+      if (term && origin && origin !== term) this.mapLinks(bar, origin, term);
     }
-    if (kind === 'route') this.mapLinks(bar, f.origin, f.destination, f.fromCoord, f.toCoord, f.originRegion, f.destinationRegion);
+    if (kind === 'route') this.routeMapLinks(modal.contentEl, f);
     button(bar, '打开笔记', () => { modal.close(); openFile(this.app, item); });
     button(bar, '编辑', () => { modal.close(); new RecordEditor(this.plugin, kind, item.record.trip, item).open(); }, true);
   }

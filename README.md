@@ -6,7 +6,9 @@ Travel OS 是一个以 Obsidian Vault 为资料库的旅行规划插件。旅行
 
 - 旅行控制台包含进行中的旅行、档案、最近访问、日期日历、预算和攻略搜索。
 - 每日行程按日期查阅、前后切换和复制，通过稳定 ID 关联路线、住宿、景点与美食。景点顺序可编辑。
+- 旅行总览可打开旅程目录中的详细攻略，逐日显示住宿候选、驾驶时长、里程及过路费。每日页可以分别填写主计划、备选、用餐和待核查事项。
 - 管理自驾距离、预计时间、收费、途经地点、服务区和风险。离线显示本地路线示意。高德有坐标时提供路径规划，无坐标时打开目的地搜索。百度提供名称路线查询。手机可以尝试调起已安装的地图 App。
+- 多站路线可在编辑表单中按顺序每行填写一个导航停靠点。住宿地图优先搜索具体门店。已有攻略可继续读取原有的 Markdown 与结构化字段。
 - 保存住宿、景点和城市美食。住宿与美食支持收藏。开放状态保留手动核查标识。图片可通过表单导入 Vault。
 - 预算及实际支出按分类和币种汇总，分别显示总预算与分类预算。没有汇率换算。按区间估算时填写上下限。
 - 用户触发后可查询天气、开放与道路信息，也可用 AI 分析行程并保存本地建议草稿。
@@ -14,7 +16,7 @@ Travel OS 是一个以 Obsidian Vault 为资料库的旅行规划插件。旅行
 ## 安装
 
 1. 在 Obsidian 设置中启用社区插件，搜索并安装 **BRAT**。
-2. 打开 BRAT 设置，选择 **Add beta plugin**，输入 `w3330442790-sys/travel-os`。首发标签为 `0.1.0`。
+2. 插件版本发布后，打开 BRAT 设置，选择 **Add beta plugin**，输入 `w3330442790-sys/travel-os`。
 3. 启用 **Travel OS**。点指南针图标或在命令面板选择 **Travel OS: 打开旅行控制台**。
 
 也可从 [Releases](https://github.com/w3330442790-sys/travel-os/releases) 下载 `manifest.json`、`main.js` 和 `styles.css`，放进 Vault 的 `.obsidian/plugins/travel-os/`，再重新加载 Obsidian 并启用 Travel OS。移动端可先通过文件管理器复制插件，或使用 BRAT 安装。
@@ -60,4 +62,4 @@ Travel OS 是一个以 Obsidian Vault 为资料库的旅行规划插件。旅行
 
 要求 Node.js 24。运行 `npm ci`、`npm test`、`npm run check:version` 和 `npm run package`。安装文件生成在 `dist/travel-os/`。
 
-更新 `manifest.json`、`versions.json`、`package.json` 与锁文件中的版本，提交构建后的 `main.js`，再推送与 manifest 一致的 SemVer 标签，例如 `0.1.0`。GitHub Actions 在标签上重新运行测试与构建，并为 Release 上传 BRAT 文件。
+更新 `manifest.json`、`versions.json`、`package.json` 与锁文件中的版本，提交构建后的 `main.js`，再推送与 manifest 一致的 SemVer 标签，例如 `0.2.0`。GitHub Actions 在标签上重新运行测试与构建，并为 Release 上传 BRAT 文件。

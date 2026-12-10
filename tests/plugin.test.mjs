@@ -119,6 +119,18 @@ test('the vault keeps user edits and rejects duplicate dates, stale edits and sy
   assert.equal(env.store.get(same.record.id), undefined);
 });
 
+test('a fresh reload reads on-disk notes even when the application cache is stale', async () => {
+  const env = setup();
+  const trip = await fixture(env);
+  const day = env.store.get('test-day');
+  const old = day.file.markdown;
+  env.vault.cachedRead = async file => file === day.file ? old : file.markdown;
+  const updated = createRecord('day', day.record.id, trip.id, { ...day.record.fields, name: '外部更新后' });
+  day.file.markdown = renderNote(updated);
+  await env.store.initialize();
+  assert.equal(env.store.get(day.record.id).record.fields.name, '外部更新后');
+});
+
 test('the mobile Dashboard can open, switch days and display route, stay, food, budget and offline state', async () => {
   const env = setup();
   await fixture(env, true);

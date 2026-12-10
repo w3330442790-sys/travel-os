@@ -26,6 +26,7 @@ export const labels: Record<Kind, string> = {
 export const fields: Record<Kind, Field[]> = {
   trip: [
     text('destination', '目的地'), field('start', '开始日期', 'date', true), field('end', '结束日期', 'date', true),
+    text('guide', '详细攻略路径（相对旅行目录）'),
     text('style', '旅行类型'), select('state', '状态', '规划中', '进行中', '已归档'),
     text('currency', '货币代码'), field('total', '总预算上限', 'number'), field('totalMin', '总预算下限', 'number'),
     field('image', '目的地照片', 'image'), field('gallery', '相册（每行 Vault 路径|说明）', 'memo'), field('routeSummary', '全程路线', 'memo'),
@@ -33,7 +34,8 @@ export const fields: Record<Kind, Field[]> = {
   ],
   day: [
     field('date', '日期', 'date', true), text('destination', '当日目的地'), text('origin', '出发地'),
-    text('transport', '交通方式'), field('plan', '当日安排', 'memo'), field('departure', '建议出发时间', 'time'),
+    text('transport', '交通方式'), field('plan', '主要安排', 'memo'), field('alternative', '备选方案与触发条件', 'memo'),
+    field('meals', '用餐计划', 'memo'), field('checks', '待核查事项', 'memo'), field('departure', '建议出发时间', 'time'),
     relation('route', '驾驶路线', 'route'), relation('hotel', '酒店', 'hotel'),
     relation('spots', '景点与游览顺序', 'spot', true), relation('foods', '当地美食', 'food', true),
     text('weather', '天气（手动记录）'), text('road', '道路情况（手动记录）'), source, field('checked', '天气核查日期', 'date'),
@@ -42,6 +44,7 @@ export const fields: Record<Kind, Field[]> = {
   ],
   route: [
     text('origin', '起点'), text('destination', '终点'),
+    field('stops', '导航停靠点（按顺序，每行一处）', 'memo'),
     text('originRegion', '起点城市（百度，可选）'), text('destinationRegion', '终点城市（百度，可选）'),
     text('fromCoord', '高德起点坐标（经度,纬度）'), text('toCoord', '高德终点坐标（经度,纬度）'),
     text('distance', '路线距离（公里）'), text('duration', '预计驾驶时间'), text('scope', '适用范围'),

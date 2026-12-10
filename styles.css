@@ -117,6 +117,15 @@
 .travel-os .tos-itinerary-row, .travel-os .tos-clean li { padding-block: 9px; border-bottom: 1px solid var(--tos-line); }
 .travel-os .tos-itinerary-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 10px; align-items: center; }
 .travel-os .tos-itinerary-row > button { justify-self: start; text-align: start; }
+.travel-os .tos-itinerary-details p, .travel-os .tos-plan-card p { margin: 0; }
+.travel-os .tos-itinerary-details small { color: var(--tos-muted); }
+.travel-os .tos-day-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 9px; margin-top: 14px; }
+.travel-os .tos-day-plan:empty { display: none; }
+.travel-os .tos-plan-card { min-width: 0; border: 1px solid var(--tos-line); border-radius: 11px; padding: 12px; }
+.travel-os .tos-alternative { background: var(--tos-pale); border-inline-start: 3px solid var(--tos-primary); }
+.travel-os .tos-checks { border-inline-start: 3px solid var(--text-warning); background: var(--background-secondary); }
+.travel-os .tos-map-stops, .travel-os-modal .tos-map-stops { padding-inline-start: 20px; }
+.travel-os .tos-map-stops li, .travel-os-modal .tos-map-stops li { padding-block: 5px; }
 .travel-os .tos-clean > li > button { margin-inline-start: 8px; }
 .travel-os .tos-clean { padding-inline-start: 21px; }
 .travel-os .tos-query { margin-top: 10px; border-top: 1px solid var(--tos-line); padding-top: 10px; }

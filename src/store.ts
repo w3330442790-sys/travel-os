@@ -20,7 +20,7 @@ export class TravelStore {
     return id ? this.entries.get(id)?.[0] : undefined;
   }
 
-  async refresh(): Promise<void> {
+  async refresh(fresh = false): Promise<void> {
     const candidates = this.vault.getMarkdownFiles().filter(file => {
       if (file.path.startsWith(BACKUPS)) return false;
       const cache = this.app.metadataCache.getFileCache(file);
@@ -32,7 +32,8 @@ export class TravelStore {
     for (let i = 0; i < candidates.length; i += 24) {
       await Promise.all(candidates.slice(i, i + 24).map(async file => {
         try {
-          const parsed = readNote(await this.vault.cachedRead(file));
+          const contents = await (fresh ? this.vault.read(file) : this.vault.cachedRead(file));
+          const parsed = readNote(contents);
           if (parsed) {
             const group = indexed.get(parsed.record.id) || [];
             group.push({ ...parsed, file });
@@ -92,8 +93,7 @@ export class TravelStore {
       for (const directory of templateDirectories) await this.ensureFolder(ROOT + '/' + directory);
       await this.createOnce(ROOT + '/Dashboard.md', dashboardTemplate);
       await this.createOnce(DAY_TEMPLATE, dayTemplate);
-      await this.refresh();
-
+      await this.refresh(true);
     });
   }
 
