@@ -1,5 +1,5 @@
 import { MarkdownRenderChild, Notice, Plugin, TFile } from 'obsidian';
-import { errorText } from './editor.ts';
+import { errorText, RecordEditor } from './editor.ts';
 import { decorateNote } from './reading.ts';
 import { ROOT } from './model.ts';
 import { defaults, OnlineServices, type Services } from './services.ts';
@@ -25,6 +25,17 @@ export default class TravelOS extends Plugin {
     this.addSettingTab(new TravelSettings(this.app, this));
     this.addRibbonIcon('compass', 'Travel OS', () => this.open());
     this.addCommand({ id: 'open-dashboard', name: '打开旅行控制台', callback: () => this.open() });
+    this.addCommand({ id: 'edit-active-record', name: '编辑当前旅行笔记', callback: () => {
+      const file = this.app.workspace.getActiveFile();
+      void this.ready.then(() => {
+        const entry = this.store.list().find(item => item.file === file);
+        if (!file || !entry || this.store.issues.has(file.path)) {
+          new Notice('请先打开一篇没有同步冲突的 Travel OS 记录笔记');
+          return;
+        }
+        new RecordEditor(this, entry.record.kind, entry.record.trip, entry).open();
+      });
+    } });
     this.addCommand({ id: 'refresh-notes', name: '刷新旅行记录', callback: () => {
       void this.ready.then(() => this.store.run(() => this.store.refresh(true))).then(() => {
         this.redraw();

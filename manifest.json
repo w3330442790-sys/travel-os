@@ -1,7 +1,7 @@
 {
   "id": "travel-os",
   "name": "Travel OS",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "minAppVersion": "1.11.4",
   "description": "在本地 Vault 规划旅行、自驾、住宿、景点、美食和预算。",
   "author": "Travel OS Contributors",

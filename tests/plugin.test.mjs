@@ -30,7 +30,8 @@ function setup() {
       // Linkedom implements only the getter for HTMLSelectElement.value.
       if (tag === 'select') Object.defineProperty(node,'value',{
         get() { return this.querySelector('option[selected]')?.value || ''; },
-        set(value) { for (const option of this.options) option.selected = option.value === value; }
+        set(value) { for (const option of this.options) option.removeAttribute('selected');
+          [...this.options].find(option=>option.value===value)?.setAttribute('selected',''); }
       });
       if (!node.createEl) Object.setPrototypeOf(node, Object.assign(Object.getPrototypeOf(node), {
         createEl: instance.createEl, createDiv: instance.createDiv, createSpan: instance.createSpan,
@@ -209,4 +210,94 @@ test('mobile shortcuts and split navigation keep the selected trip', async () =>
   assert.equal(dock.querySelectorAll('button').length,5);
   [...dock.querySelectorAll('button')].find(el=>el.textContent==='美食').click();
   assert.match(view.contentEl.textContent,/面条/);
+});
+
+async function editingFixture() {
+  const env = setup();
+  const trip = await fixture(env);
+  const plugin = {app:env.app,ready:Promise.resolve(),store:env.store,settings:{},online:{cached:async()=>undefined},redraw:()=>view.draw()};
+  const view = new TravelView({app:env.app},plugin);
+  await view.onOpen();
+  view.openTrip(trip.id,trip.fields.start);
+  const click = (text,root=view.contentEl) => {
+    const btn = [...root.querySelectorAll('button')].find(n=>n.textContent===text);
+    assert.ok(btn, text);
+    btn.click();
+  };
+  return {env,trip,view,click};
+}
+const submitEditor = async modal => {
+  const form = modal.querySelector('form');
+  form.onsubmit({preventDefault() {}});
+  await new Promise(resolve=>setTimeout(resolve,0));
+};
+
+test('quick changes retain other fields and free text, guard dismissal and jump to the new date', async()=>{
+  const {env,view,click} = await editingFixture();
+  const day = env.store.get('test-day');
+  day.file.markdown += '手写内容';
+  click('时间与安排');
+  const modal = document.body.lastElementChild;
+  assert.ok(modal.querySelector('.tos-primary-fields #travel-field-departure'));
+  assert.ok(modal.querySelector('details #travel-field-hotel'));
+  const date = modal.querySelector('#travel-field-date');
+  date.value='2032-08-18'; date.oninput();
+  modal.instance.close();
+  assert.ok(modal.isConnected);
+  click('继续编辑',document.body);
+  await submitEditor(modal);
+  assert.equal(modal.isConnected,false);
+  assert.match(day.file.markdown,/手写内容/);
+  assert.equal(env.store.get('test-day').record.fields.route,'test-route');
+  assert.match(view.contentEl.textContent,/2032-08-18/);
+});
+
+test('searching a stay never unlinks the original until a replacement is selected',async()=>{
+  const {env,trip,click} = await editingFixture();
+  await env.store.save(createRecord('hotel','other-hotel',trip.id,{name:'海边小屋',city:'北城'}));
+  click('更换住宿');
+  const modal = document.body.lastElementChild;
+  const search = modal.querySelector('.tos-primary-fields input[type=search]');
+  search.value='北城'; search.oninput();
+  const select = modal.querySelector('#travel-field-hotel');
+  assert.equal(select.value,'test-stay');
+  select.value='other-hotel'; select.onchange();
+  await submitEditor(modal);
+  assert.equal(env.store.get('test-day').record.fields.hotel,'other-hotel');
+});
+
+test('direct card editing and amount-first expense entry work without a separate name',async()=>{
+  const {env,click} = await editingFixture();
+  click('编辑住宿');
+  const editor = document.body.lastElementChild;
+  assert.ok(editor.querySelector('#travel-field-price'));
+  editor.instance.close();
+  click('记一笔');
+  const modal = document.body.lastElementChild;
+  const amount = modal.querySelector('.tos-primary-fields #travel-field-actual');
+  amount.value='32.50'; amount.oninput();
+  await submitEditor(modal);
+  const item = env.store.list().find(x=>x.record.fields.actual==='32.50');
+  assert.equal(item.record.fields.date,'2032-08-17');
+  assert.equal(item.record.fields.name,'其他消费');
+});
+
+test('keyboard save rejects a concurrent change and preserves the draft',async()=>{
+  const {env,click} = await editingFixture();
+  click('用餐与备注');
+  const modal = document.body.lastElementChild;
+  const notes = modal.querySelector('#travel-field-notes');
+  notes.value = '我的修改'; notes.oninput();
+  const entry = env.store.get('test-day');
+  await env.store.save(createRecord('day',entry.record.id,entry.record.trip,{...entry.record.fields,notes:'其他设备'}),entry);
+  let pending;
+  modal.querySelector('form').requestSubmit = () => { pending = submitEditor(modal); };
+  assert.equal(modal.instance.shortcut({preventDefault(){}}),false);
+  await pending;
+  assert.match(modal.querySelector('.tos-error').textContent,/已变化/);
+  assert.equal(notes.value,'我的修改');
+  assert.equal(env.store.get('test-day').record.fields.notes,'其他设备');
+  modal.instance.close();
+  click('放弃修改',document.body);
+  assert.equal(modal.isConnected,false);
 });

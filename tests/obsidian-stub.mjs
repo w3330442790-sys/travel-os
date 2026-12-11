@@ -12,7 +12,17 @@ export class ItemView {
     this.contentEl = globalThis.document.createElement('div');
   }
 }
-export class Modal {}
+export class Modal {
+  constructor(app) {
+    this.app = app;
+    this.modalEl = document.createElement('div');
+    this.contentEl = this.modalEl.createDiv();
+    this.scope = {register: (mods,key,fn) => { this.shortcut = fn; }};
+  }
+  setTitle(title) { this.title = title; }
+  open() { document.body.append(this.modalEl); this.modalEl.instance = this; this.onOpen?.(); }
+  close() { this.modalEl.remove(); this.onClose?.(); }
+}
 export class Plugin {}
 export class Notice {}
 export class PluginSettingTab {}

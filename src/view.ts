@@ -1,5 +1,5 @@
 import { ItemView, Modal, Platform, TFile, type WorkspaceLeaf } from 'obsidian';
-import { booking, button, CopyDayModal, RecordEditor } from './editor.ts';
+import { booking, button, CopyDayModal, dayGroups, RecordEditor } from './editor.ts';
 import { fields, labels, type Kind } from './fields.ts';
 import { dayGuide, guidePath, placeQuery, routeStops } from './guide.ts';
 import { dateOffset, daysUntil, moneyFormat, navigationLinks, today, validDate, weekday } from './model.ts';
@@ -351,7 +351,11 @@ export class TravelView extends ItemView {
       const driver = this.plugin.store.get(d.route);
       const hotel = this.plugin.store.get(d.hotel);
       const row = list.createDiv({ cls: 'tos-itinerary-row' });
-      button(row, [d.date.slice(5), d.name].join(' · '), () => this.showDate(d.date));
+      const actions = row.createDiv({cls:'tos-actions'});
+      button(actions, [d.date.slice(5), d.name].join(' · '), () => this.showDate(d.date));
+      button(actions,'编辑行程',()=>new RecordEditor(this.plugin,'day',trip.record.id,day,{}, {
+        onSaved: next => { if (next && next !== d.date) this.showDate(next); }
+      }).open());
       const details = row.createDiv({ cls: 'tos-itinerary-details' });
       details.createEl('p', { text: driver ? routeStamp(driver) : d.transport || '交通待填写' });
       if (hotel) {
@@ -378,7 +382,12 @@ export class TravelView extends ItemView {
     }
     const f = current.record.fields;
     top.createEl('h2', { text: f.name });
-    button(actions, '编辑行程', () => new RecordEditor(this.plugin, 'day', trip.record.id, current).open(), true);
+    const edit = (group?: keyof typeof dayGroups) => new RecordEditor(this.plugin, 'day', trip.record.id, current, {}, {
+      group, onSaved: next => { if (next && next !== date) this.showDate(next); }
+    }).open();
+    button(actions, '编辑行程', () => edit(), true);
+    const quick = top.createDiv({cls:'tos-actions tos-fast'});
+    for (const key of ['时间与安排','用餐与备注','天气与路况','当日预算'] as const) button(quick,key,()=>edit(key));
     button(actions, '复制行程', () => new CopyDayModal(this.plugin, current, value => this.showDate(value)).open());
     button(actions, '打开笔记', () => openFile(this.app, current));
     facts(top, [['出发地', f.origin], ['目的地', f.destination], ['交通', f.transport], ['建议出发', f.departure],
@@ -386,16 +395,20 @@ export class TravelView extends ItemView {
     this.dailyPlan(top, current);
     const grid = parent.createDiv({ cls: 'tos-grid' });
     const drive = card(grid, '驾驶路线');
+    button(drive, '调整路线', () => edit('调整路线'));
     const route = this.plugin.store.get(f.route);
     if (route) this.recordSummary(drive, route, f.origin);
     else drive.createEl('p', { text: f.route ? '关联路线已移除' : '这天没有关联驾驶路线' });
     const stay = card(grid, '当日住宿');
+    button(stay, '更换住宿', () => edit('更换住宿'));
     const hotel = this.plugin.store.get(f.hotel);
     if (hotel) this.recordSummary(stay, hotel, f.destination);
     else stay.createEl('p', { text: f.hotel ? '关联住宿已移除' : '这天暂无住宿安排' });
     const linked = (value?: string) => (value || '').split(',').filter(Boolean);
     for (const [name, ids] of [['景点与游览顺序', linked(f.spots)], ['当地美食', linked(f.foods)]] as const) {
       const panel = card(grid, name);
+      const key = name === '当地美食' ? '安排美食' : '安排景点';
+      button(panel,key,()=>edit(key));
       if (!ids.length) panel.createEl('p', { text: '暂未安排' });
       const list = panel.createEl('ol', { cls: 'tos-clean' });
       for (const id of ids) {
@@ -409,11 +422,16 @@ export class TravelView extends ItemView {
       route ? [route.record.fields.origin, route.record.fields.destination].filter(Boolean) : []);
     const spending = card(grid, '当日消费');
     const dayExpenses = expenses.filter(item => item.record.fields.date === date);
-    for (const record of dayExpenses) button(spending, record.record.fields.name, () => this.showRecord(record));
+    for (const item of dayExpenses) {
+      const row = spending.createDiv({cls:'tos-actions'});
+      const f = item.record.fields;
+      button(row, [f.name,f.actual && moneyFormat(+f.actual,f.currency)].filter(Boolean).join(' · '), () => this.showRecord(item));
+      button(row,'编辑消费',()=>new RecordEditor(this.plugin,'expense',trip.record.id,item).open());
+    }
     if (!dayExpenses.length) spending.createEl('p', { text: '尚未记录实际消费' });
     button(spending, '记一笔', () => new RecordEditor(this.plugin, 'expense', trip.record.id, undefined, {
       date, currency: trip.record.fields.currency || 'CNY'
-    }).open(), true);
+    }, {quickExpense:true}).open(), true);
   }
 
   private dailyPlan(parent: HTMLElement, item: Entry): void {
@@ -487,6 +505,7 @@ export class TravelView extends ItemView {
     if (kind === 'food' && (f.restaurant || f.features)) parent.createEl('p', { text: [f.restaurant, f.features].filter(Boolean).join(' · ') });
     const actions = parent.createDiv({ cls: 'tos-actions' });
     button(actions, '详情', () => this.showRecord(item, origin));
+    button(actions, '编辑' + labels[kind], () => new RecordEditor(this.plugin,kind,item.record.trip,item).open());
     if (kind === 'route') this.routeMapLinks(parent, f);
     if (kind === 'hotel') this.placeLinks(actions, kind, f);
   }

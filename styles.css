@@ -202,3 +202,36 @@
 }
 .modal.tos-focus .modal-content.travel-os { flex: 1; min-height: 0; height: 100%; margin: 0; }
 .modal.tos-focus .tos-top { padding-inline-end: 36px; }
+
+/* Editing on desktop, split panes and touch screens */
+.modal.travel-os-modal.tos-editor { width: min(760px, 96vw); }
+.tos-editor .modal-content { min-height: 0; overflow-y: auto; scroll-padding-bottom: 88px; }
+.tos-editor .tos-form { grid-template-columns: minmax(0,1fr); }
+.tos-editor .tos-edit-context {
+  padding: 10px 14px; border-inline-start: 3px solid #168778;
+  border-radius: 8px; background: var(--background-secondary); overflow-wrap: anywhere;
+}
+.tos-editor .tos-field label { font-size: var(--font-ui-small); color: var(--text-muted); }
+.tos-editor .tos-field textarea { min-height: 78px; resize: vertical; line-height: 1.5; }
+.tos-editor .tos-field :is(input,select,textarea) { max-width: 100%; font-size: var(--font-ui-medium); }
+.tos-editor .tos-more { border-top: 1px solid var(--background-modifier-border); }
+.tos-editor .tos-more summary { padding-block: 14px; font-weight: 600; cursor: pointer; }
+.tos-editor .tos-savebar {
+  position: sticky; bottom: 0; z-index: 2; padding: 10px 0 max(10px,env(safe-area-inset-bottom));
+  border-top: 1px solid var(--background-modifier-border); background: var(--background-primary);
+}
+.tos-editor .tos-savebar .tos-actions { justify-content: flex-end; margin: 0; }
+.tos-editor .tos-savebar small { margin-inline-end: auto; color: var(--text-muted); }
+.tos-editor .tos-error:not(:empty) { margin-bottom: 8px; overflow-wrap: anywhere; }
+.tos-editor .tos-order { padding-inline-start: 20px; overflow-wrap: anywhere; }
+.travel-os .tos-fast { margin-block: 12px; }
+.travel-os .tos-fast button { color: var(--text-normal); background: var(--tos-pale); }
+.travel-os .tos-itinerary-row .tos-actions { margin: 0; min-width: 0; }
+.travel-os .tos-itinerary-row .tos-actions button { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+@media (pointer: coarse) {
+  .tos-editor :is(button,select,input:not([type=checkbox]),summary) { min-height: 44px; }
+}
+@container (max-width: 480px) {
+  .tos-editor .tos-savebar .tos-actions button { flex: 1; }
+  .tos-editor .tos-savebar small { display: none; }
+}

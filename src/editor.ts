@@ -1,4 +1,4 @@
-import { Modal, Notice, type App } from 'obsidian';
+import { Modal, Notice, Platform, type App } from 'obsidian';
 import { fields, labels, type Field, type Kind } from './fields.ts';
 import { createRecord, dateOffset, validDate } from './model.ts';
 import { randomId, type Entry } from './store.ts';
@@ -24,22 +24,86 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请重试';
 }
 
+const common: Record<Kind, string[]> = {
+  trip: ['name','destination','start','end','state','style','totalMin','total','currency','preparation'],
+  day: ['name','date','departure','origin','destination','transport','plan','alternative','meals','checks','notes'],
+  hotel: ['name','city','area','address','phone','price','currency','checkin','checkout','parking','notes'],
+  spot: ['name','city','location','status','hours','ticket','duration','checked','source','notes'],
+  route: ['name','origin','destination','distance','duration','estimate','toll','stops','risk','notes'],
+  food: ['name','city','restaurant','address','price','currency','hours','signature','rating','notes'],
+  expense: ['name','date','category','actual','currency','plannedMin','planned','notes']
+};
+
+export const dayGroups = {
+  '时间与安排': ['date','departure','origin','destination','transport','plan','alternative'],
+  '用餐与备注': ['meals','notes','checks','warning'],
+  '天气与路况': ['weather','road','source','checked'],
+  '当日预算': ['planned','currency'],
+  '调整路线': ['route'],
+  '更换住宿': ['hotel'],
+  '安排景点': ['spots'],
+  '安排美食': ['foods']
+};
+type Options = { group?: keyof typeof dayGroups; quickExpense?: boolean; onSaved?: (date: string) => void };
+
 export class RecordEditor extends Modal {
   private readonly draft: Record<string, string>;
   private privateInfo: HotelPrivate;
+  private baseline = '';
+  private saving = false;
+  private importing = 0;
+  private pendingClose?: Modal;
+
+  private snapshot(): string {
+    return JSON.stringify([Object.entries(this.draft).filter(([,v]) => v).sort(([a],[b]) => a.localeCompare(b)), this.privateInfo]);
+  }
+
+  close(): void {
+    if (this.saving || this.pendingClose) return;
+    if (this.importing) { new Notice('图片正在导入，请稍候'); return; }
+    if (!this.baseline || this.snapshot() === this.baseline) { super.close(); return; }
+    const confirm = new Modal(this.app);
+    this.pendingClose = confirm;
+    confirm.setTitle('还有未保存的修改');
+    confirm.contentEl.createEl('p', {text:'放弃后，本次修改将丢失。'});
+    const actions = confirm.contentEl.createDiv({cls:'modal-button-container'});
+    button(actions,'继续编辑',()=>confirm.close(),true);
+    button(actions,'放弃修改',()=>{ confirm.close(); super.close(); }).addClass('mod-warning');
+    confirm.onClose = () => { this.pendingClose = undefined; };
+    confirm.open();
+  }
+
   constructor(private plugin: TravelOS, private kind: Kind, private trip: string,
-    private existing?: Entry, initial: Record<string, string> = {}) {
+    private existing?: Entry, initial: Record<string, string> = {}, private options: Options = {}) {
     super(plugin.app);
     this.draft = { ...initial, ...existing?.record.fields };
     this.privateInfo = existing && kind === 'hotel' ? { ...booking(this.app, existing.record.id) } : { ...emptyBooking };
   }
 
   onOpen(): void {
-    this.modalEl.addClass('travel-os-modal');
-    this.setTitle((this.existing ? '编辑' : '新增') + labels[this.kind]);
+    const {group, quickExpense} = this.options;
+    this.modalEl.addClass('travel-os-modal','tos-editor');
+    this.setTitle(group || (quickExpense ? '记一笔' : (this.existing ? '编辑' : '新增') + labels[this.kind]));
     const form = this.contentEl.createEl('form', { cls: 'tos-form' });
-    const stack = form.createDiv({ cls: 'tos-form-grid' });
-    for (const field of [{ key: 'name', label: '名称', required: true }, ...fields[this.kind]]) this.field(stack, field);
+    if (this.existing) form.createDiv({cls:'tos-edit-context', text:
+      [this.existing.record.fields.date, this.existing.record.fields.name].filter(Boolean).join(' · ')});
+    const stack = form.createDiv({ cls: 'tos-form-grid tos-primary-fields' });
+    const all: Field[] = [{ key: 'name', label: quickExpense ? '名称（默认使用分类）' : '名称', required: !quickExpense }, ...fields[this.kind]];
+    const first = group ? dayGroups[group] : quickExpense ? ['actual','category','notes','date','currency','name'] : common[this.kind];
+    for (const key of first) {
+      const descriptor = all.find(field => field.key === key);
+      if (descriptor) this.field(stack,descriptor);
+    }
+    const extra = all.filter(field => !first.includes(field.key));
+    if (extra.length) {
+      const more = form.createEl('details',{cls:'tos-more'});
+      more.createEl('summary',{text:'更多字段 · ' + extra.length});
+      const grid = more.createDiv({cls:'tos-form-grid'});
+      for (const field of extra) this.field(grid,field);
+      form.addEventListener('invalid', event => {
+        if (grid.contains(event.target as Node)) more.open = true;
+      },true);
+    }
     if (this.kind === 'hotel') {
       const status = stack.createEl('label', { text: '订单状态（仅本机）' }).createEl('select');
       for (const value of ['', '待预订', '已预订', '已入住', '已退房', '已取消']) status.createEl('option', { text: value || '—', value });
@@ -50,16 +114,37 @@ export class RecordEditor extends Modal {
       number.autocomplete = 'off';
       number.oninput = () => { this.privateInfo.number = number.value.trim(); };
     }
-    const error = form.createDiv({ cls: 'tos-error', attr: { role: 'alert' } });
-    const row = form.createDiv({ cls: 'tos-actions' });
-    const save = row.createEl('button', { text: '保存到 Vault', cls: 'mod-cta', type: 'submit' });
+    this.baseline = this.snapshot();
+    const footer = form.createDiv({cls:'tos-savebar'});
+    const error = footer.createDiv({ cls: 'tos-error', attr: { role: 'alert' } });
+    const row = footer.createDiv({ cls: 'tos-actions' });
+    if (!Platform.isMobile) row.createEl('small',{text:Platform.isMacOS ? '⌘ S 保存' : 'Ctrl + S 保存'});
     button(row, '取消', () => this.close());
+    const save = row.createEl('button', { text: '保存到 Vault', cls: 'mod-cta', type: 'submit' });
+    this.scope.register(['Mod'],'s',event => {
+      event.preventDefault();
+      if (!this.saving && !this.pendingClose) form.requestSubmit(save);
+      return false;
+    });
     form.onsubmit = event => {
       event.preventDefault();
-      if (save.disabled) return;
-      save.disabled = true;
-      void this.commit().then(() => this.close()).catch(reason => error.setText(errorText(reason)))
-        .finally(() => { save.disabled = false; });
+      if (this.saving || this.pendingClose) return;
+      if (this.importing) { error.setText('图片正在导入，请稍候'); return; }
+      this.saving = true;
+      form.inert = true;
+      save.setText('保存中…');
+      error.setText('');
+      void this.commit().then(() => {
+        this.saving = false;
+        super.close();
+        new Notice('已保存' + labels[this.kind]);
+        this.options.onSaved?.(this.draft.date || '');
+      }).catch(reason => {
+        this.saving = false;
+        form.inert = false;
+        save.setText('保存到 Vault');
+        error.setText(errorText(reason));
+      });
     };
   }
 
@@ -87,7 +172,9 @@ export class RecordEditor extends Modal {
     }
     if (input instanceof HTMLInputElement && field.type === 'check') input.checked = value === 'true';
     else input.value = value;
-    input.required = Boolean(field.required);
+    input.required = Boolean(field.required || (this.options.quickExpense && field.key === 'actual'));
+    if (field.type === 'number') input.setAttribute('inputmode','decimal');
+    if (this.options.quickExpense && field.key === 'actual') input.setAttribute('placeholder','0.00');
     input.oninput = () => {
       this.draft[field.key] = field.type === 'check' && input instanceof HTMLInputElement ?
         (input.checked ? 'true' : '') : input.value;
@@ -100,11 +187,12 @@ export class RecordEditor extends Modal {
       picker.onchange = () => {
         const file = picker.files?.[0];
         if (!file) return;
+        this.importing++;
         picker.disabled = true;
         void this.plugin.store.importImage(file).then(path => {
           this.draft[field.key] = path;
           input.value = path;
-        }).catch(error => new Notice(errorText(error))).finally(() => { picker.disabled = false; });
+        }).catch(error => new Notice(errorText(error))).finally(() => { this.importing--; picker.disabled = false; });
       };
     }
   }
@@ -112,15 +200,26 @@ export class RecordEditor extends Modal {
   private relation(parent: HTMLElement, id: string, field: Field, value: string): void {
     const items = this.plugin.store.list().filter(item => item.record.kind === field.kind &&
       (item.record.trip === this.trip || field.kind === 'spot' || field.kind === 'food'));
+    const search = parent.createEl('input',{type:'search',placeholder:'输入名称、城市或日期查找',attr:{'aria-label':'搜索' + field.label}});
+    search.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
     const select = parent.createEl('select', { attr: { id } });
-    select.createEl('option', { text: field.type === 'relations' ? '添加一条…' : '未关联', value: '' });
-    for (const { record } of items) select.createEl('option', {
-      text: [record.fields.name, record.fields.city, record.fields.checkin].filter(Boolean).join(' · '), value: record.id
-    });
-    const unavailable = (key: string) => '已移除的记录 · ' + key;
+    const unavailable = (key: string) => '暂未找到 · ' + key;
+    const filter = () => {
+      const current = field.type === 'relation' ? this.draft[field.key] || '' : '';
+      const term = search.value?.trim().toLocaleLowerCase() || '';
+      select.empty();
+      select.createEl('option', { text: field.type === 'relations' ? '添加一条…' : '未关联', value: '' });
+      for (const {record} of items) {
+        const f = record.fields;
+        const text = [f.name,f.city,f.checkin,f.restaurant].filter(Boolean).join(' · ');
+        if (record.id === current || text.toLocaleLowerCase().includes(term)) select.createEl('option',{text,value:record.id});
+      }
+      if (current && !items.some(item => item.record.id === current)) select.createEl('option',{text:unavailable(current),value:current});
+      select.value = current;
+    };
+    search.oninput = filter;
+    filter();
     if (field.type === 'relation') {
-      if (value && !items.some(item => item.record.id === value)) select.createEl('option', { text: unavailable(value), value });
-      select.value = value;
       select.onchange = () => { this.draft[field.key] = select.value; };
       return;
     }
@@ -160,7 +259,7 @@ export class RecordEditor extends Modal {
     if (this.draft.start && this.draft.end && this.draft.start > this.draft.end) throw new Error('结束日期必须在开始日期之后');
     if (this.draft.checkin && this.draft.checkout && this.draft.checkin >= this.draft.checkout) throw new Error('退房日期必须晚于入住日期');
     if (this.draft.currency && !/^[A-Za-z]{3}$/.test(this.draft.currency.trim())) throw new Error('请输入三字母货币代码，例如 CNY');
-    if (this.draft.image && !this.plugin.store.imageFile(this.draft.image)) throw new Error('请填写可读取的 Vault 图片路径');
+    if (this.draft.image && this.draft.image !== this.existing?.record.fields.image && !this.plugin.store.imageFile(this.draft.image)) throw new Error('请填写可读取的 Vault 图片路径');
     if (this.kind === 'route') {
       const previous = this.existing?.record.fields || {};
       for (const [label, min, max, unit] of [
@@ -179,6 +278,11 @@ export class RecordEditor extends Modal {
           delete this.draft[max];
         }
       }
+    }
+    if (this.options.quickExpense) {
+      if (!this.draft.actual?.trim() || !Number.isFinite(+this.draft.actual) || +this.draft.actual < 0) throw new Error('请填写有效金额');
+      this.draft.category ||= '其他消费';
+      if (!this.draft.name?.trim()) this.draft.name = this.draft.category;
     }
     const id = this.existing?.record.id || this.kind + '-' + randomId();
     const record = createRecord(this.kind, id, this.trip, this.draft);
