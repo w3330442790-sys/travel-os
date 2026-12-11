@@ -152,3 +152,53 @@
   .travel-os .tos-link, .travel-os-modal button { min-height: 44px; }
   .travel-os .tos-hero { min-height: 200px; }
 }
+
+/* Reading view retains the original Markdown and its other code examples. */
+.markdown-rendered pre.tos-record-data { display: none !important; }
+.tos-inline {
+  background: linear-gradient(130deg,#10333e,#17685e);
+  color: #f6fffd; border-radius: 18px; padding: clamp(16px,3vw,28px);
+  margin: 12px 0 24px; overflow-wrap: anywhere; display: grid; gap: 10px;
+  grid-template-columns: minmax(0,1fr); font-size: 0.96em;
+}
+.tos-inline strong { color: #a2f3d8; font-size: 1.15em; }
+.tos-inline-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.tos-inline-dates { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,136px),1fr)); gap: 6px; }
+.tos-inline button { min-height: 44px; height: auto; white-space: normal; padding: 8px 10px; }
+.tos-inline button.mod-cta { background: #adf4d8; color: #0a392f; }
+.tos-inline button.tos-inline-date {
+  background: #ffffff14; color: white; box-shadow: inset 0 0 0 1px #ffffff30;
+  justify-content: flex-start; text-align: start; font-size: 0.88em;
+}
+.tos-inline button.tos-inline-date:hover { background: #ffffff30; }
+.travel-os .tos-stop, .travel-os .tos-dock { display: none; }
+.travel-os .tos-aside, .travel-os .tos-detail { min-width: 0; }
+.travel-os .tos-calendar + input { max-width: 100%; }
+.travel-os .tos-wrap { min-height: 100%; }
+.travel-os .tos-hero-text { min-width: 0; overflow-wrap: anywhere; }
+@container (min-width: 880px) {
+  .travel-os .tos-split { display: grid; grid-template-columns: minmax(215px,23%) minmax(0,1fr); gap: 16px; align-items: start; }
+  .travel-os .tos-aside { position: sticky; top: 12px; max-height: calc(100dvh - 120px); overflow-y: auto; }
+  .travel-os .tos-calendar { grid-template-columns: 1fr; }
+  .travel-os .tos-calendar button { display: flex; justify-content: flex-start; gap: 8px; padding: 9px; min-height: 44px; }
+  .travel-os .tos-stop { display: block; flex: 1; font-size: 0.9em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: start; }
+}
+@container (max-width: 879px) {
+  .travel-os button, .travel-os .tos-link { min-height: 44px; }
+  .travel-os .tos-wrap { padding: 14px; }
+}
+@container (max-width: 600px) {
+  .travel-os .tos-dock {
+    display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); position: sticky;
+    bottom: 0; z-index: 5; background: var(--tos-panel); border-radius: 15px;
+    padding: 5px 3px max(5px,env(safe-area-inset-bottom)); box-shadow: 0 -3px 18px #001f2c22;
+  }
+  .travel-os .tos-dock button { min-width: 0; padding: 3px; font-size: 0.9rem; }
+  .travel-os .tos-hero-text { padding: 18px; }
+}
+.modal.tos-focus {
+  width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.modal.tos-focus .modal-content.travel-os { flex: 1; min-height: 0; height: 100%; margin: 0; }
+.modal.tos-focus .tos-top { padding-inline-end: 36px; }

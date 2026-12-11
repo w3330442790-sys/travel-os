@@ -7,6 +7,9 @@ import { assistantPanel, asyncButton, budgetPanel, card, facts, hotelStatus, lin
 import type TravelOS from './main.ts';
 import type { Entry } from './store.ts';
 
+import { diagnose } from './reading.ts';
+export { diagnose, decorateNote } from './reading.ts';
+
 export const TRAVEL_VIEW = 'travel-os-dashboard';
 type Tab = 'overview' | 'day' | 'library' | 'budget' | 'ai';
 const tabs: Record<Tab, string> = { overview: '旅行总览', day: '每日行程', library: '旅行资料', budget: '预算', ai: 'AI 助手' };
@@ -31,6 +34,42 @@ export class TravelView extends ItemView {
   private city = '';
   private favorites = false;
   private loaded = false;
+  private focus?: Modal;
+  private get surface(): HTMLElement { return this.focus?.contentEl || this.contentEl; }
+
+  openTrip(id: string, date?: string): void {
+    const trip = this.plugin.store.get(id);
+    if (trip?.record.kind === 'trip') this.enter(trip, date);
+  }
+
+  private expand(): void {
+    const modal = new Modal(this.app);
+    this.focus = modal;
+    modal.modalEl.addClass('tos-focus');
+    modal.contentEl.addClass('travel-os');
+    modal.onClose = () => { this.focus = undefined; this.draw(); };
+    modal.open();
+    this.draw();
+  }
+
+  private diagnostics(trip: Entry): void {
+    const modal = new Modal(this.app);
+    modal.setTitle('同步诊断');
+    const body = modal.contentEl.createDiv();
+    const render = () => {
+      body.empty();
+      const current = this.plugin.store.get(trip.record.id);
+      if (!current) { body.createEl('p', {text:'未找到旅行总览'}); return; }
+      for (const text of diagnose(this.plugin.store, current.record)) body.createEl('p', {text});
+    };
+    render();
+    asyncButton(modal.contentEl, '重新读取并检查', async () => {
+      await this.plugin.store.run(() => this.plugin.store.refresh(true));
+      render();
+      this.plugin.redraw();
+    });
+    modal.open();
+  }
 
   constructor(leaf: WorkspaceLeaf, private readonly plugin: TravelOS) { super(leaf); }
   getViewType(): string { return TRAVEL_VIEW; }
@@ -43,16 +82,17 @@ export class TravelView extends ItemView {
     this.loaded = true;
     this.draw();
   }
-  async onClose(): Promise<void> { this.loaded = false; }
+  async onClose(): Promise<void> { this.loaded = false; this.focus?.close(); }
 
   draw(): void {
     if (!this.loaded) return;
-    const scroll = this.contentEl.scrollTop;
-    this.contentEl.empty();
-    const wrap = this.contentEl.createDiv({ cls: 'tos-wrap' });
+    const scroll = this.surface.scrollTop;
+    this.surface.empty();
+    const wrap = this.surface.createDiv({ cls: 'tos-wrap' });
     const bar = wrap.createDiv({ cls: 'tos-top' });
     button(bar, 'Travel OS', () => { this.tripId = ''; this.go(); }).addClass('tos-brand');
     const tools = bar.createDiv({ cls: 'tos-actions' });
+    button(tools, this.focus ? '退出全屏' : '全屏', () => this.focus ? this.focus.close() : this.expand());
     button(tools, '备份', () => this.plugin.backup());
     if (this.plugin.store.issues.size) {
       button(tools, '记录问题 ' + this.plugin.store.issues.size, () => this.conflicts());
@@ -60,10 +100,10 @@ export class TravelView extends ItemView {
     const trip = this.plugin.store.get(this.tripId);
     if (trip?.record.kind === 'trip') this.trip(wrap, trip);
     else this.home(wrap);
-    this.contentEl.scrollTop = scroll;
+    this.surface.scrollTop = scroll;
   }
 
-  private go(): void { this.contentEl.scrollTop = 0; this.draw(); }
+  private go(): void { this.surface.scrollTop = 0; this.draw(); }
   private enter(trip: Entry, displayDate?: string): void {
     const now = today();
     const inTrip = now >= trip.record.fields.start && now <= trip.record.fields.end;
@@ -210,6 +250,8 @@ export class TravelView extends ItemView {
     if (guideNote instanceof TFile) {
       asyncButton(actions, '详细攻略', () => this.app.workspace.getLeaf('tab').openFile(guideNote), true);
     }
+    if (days.some(day => day.record.fields.date === now)) button(actions, '今日行程', () => this.showDate(now));
+    button(actions, '同步诊断', () => this.diagnostics(trip));
     button(actions, '编辑旅行', () => new RecordEditor(this.plugin, 'trip', '', trip).open());
     asyncButton(actions, '导出攻略', async () => {
       const file = await this.plugin.store.exportTrip(trip);
@@ -224,10 +266,27 @@ export class TravelView extends ItemView {
     if (this.tab === 'library') this.libraryPanel(parent, trip);
     if (this.tab === 'ai') assistantPanel(parent, this.plugin, trip, days);
     if (this.tab === 'day' || this.tab === 'overview') {
-      this.calendar(parent, trip, days);
-      if (this.tab === 'overview') this.overview(parent, trip, days, expenses);
-      else this.daily(parent, trip, days, expenses);
+      const split = parent.createDiv({cls:'tos-split'});
+      const aside = split.createDiv({cls:'tos-aside'});
+      this.calendar(aside, trip, days);
+      const detail = split.createDiv({cls:'tos-detail'});
+      if (this.tab === 'overview') this.overview(detail, trip, days, expenses);
+      else this.daily(detail, trip, days, expenses);
     }
+    const dock = parent.createEl('nav', {cls:'tos-dock', attr:{'aria-label':'旅行快捷导航'}});
+    const quick = (name: string, tab: Tab, library?: Library) => {
+      const item = button(dock, name, () => {
+        this.tab = tab;
+        if (library) { this.library = library; this.city = ''; this.favorites = false; }
+        this.go();
+      });
+      item.setAttribute('aria-pressed', String(this.tab === tab && (!library || library === this.library)));
+    };
+    button(dock, '首页', () => { this.tripId = ''; this.go(); });
+    quick('行程','day');
+    quick('住宿','library','hotel');
+    quick('美食','library','food');
+    quick('预算','budget');
   }
 
   private calendar(parent: HTMLElement, trip: Entry, days: Entry[]): void {
@@ -241,6 +300,8 @@ export class TravelView extends ItemView {
     for (const date of dates) {
       const day = days.find(item => item.record.fields.date === date);
       const cell = button(nav, date.slice(5).replace('-', '/') + ' ' + weekday(date).slice(-1), () => this.showDate(date));
+      const label = day?.record.fields.destination || day?.record.fields.name;
+      if (label) cell.createSpan({cls:'tos-stop', text:label});
       cell.setAttribute('aria-pressed', String(this.date === date && this.tab === 'day'));
       cell.setAttribute('title', day?.record.fields.name || '暂无行程');
     }

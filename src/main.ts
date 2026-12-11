@@ -1,5 +1,6 @@
-import { Notice, Plugin, TFile } from 'obsidian';
+import { MarkdownRenderChild, Notice, Plugin, TFile } from 'obsidian';
 import { errorText } from './editor.ts';
+import { decorateNote } from './reading.ts';
 import { ROOT } from './model.ts';
 import { defaults, OnlineServices, type Services } from './services.ts';
 import { TravelSettings } from './settings.ts';
@@ -34,6 +35,17 @@ export default class TravelOS extends Plugin {
     this.ready = this.store.initialize().catch(reason => {
       new Notice('Travel OS：' + errorText(reason), 6500);
     });
+    this.registerMarkdownPostProcessor(async (element, context) => {
+      if (!element.querySelector('h1, pre > code')) return;
+      const id = context.frontmatter?.travel_id;
+      if (typeof id !== 'string') return;
+      await this.ready;
+      const entry = this.store.get(id);
+      if (!entry || entry.file.path !== context.sourcePath || this.store.issues.has(context.sourcePath)) return;
+      const child = new MarkdownRenderChild(element);
+      child.register(decorateNote(element, entry, this.store, (key, date) => this.open(key, date)));
+      context.addChild(child);
+    }, 50);
     const relevant = (file: { path: string }) => !file.path.startsWith(ROOT + '/Backups/') &&
       (file.path.startsWith(ROOT + '/') || file.path.endsWith('.md'));
     const changed = (file: { path: string }) => { if (relevant(file)) this.schedule(); };
@@ -67,11 +79,15 @@ export default class TravelOS extends Plugin {
     }
   }
 
-  private open(): void {
+  private open(id?: string, date?: string): void {
     void (async () => {
       const leaf = this.app.workspace.getLeavesOfType(TRAVEL_VIEW)[0] || this.app.workspace.getLeaf('tab');
       if (leaf.view.getViewType() !== TRAVEL_VIEW) await leaf.setViewState({ type: TRAVEL_VIEW, active: true });
       await this.app.workspace.revealLeaf(leaf);
+      if (id && leaf.view instanceof TravelView) {
+        await this.ready;
+        leaf.view.openTrip(id, date);
+      }
     })().catch(reason => new Notice(errorText(reason)));
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "travel-os",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local-first travel planning for Obsidian",
   "private": true,
   "type": "module",

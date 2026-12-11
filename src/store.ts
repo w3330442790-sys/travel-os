@@ -10,6 +10,7 @@ export class TravelStore {
   private queue: Promise<void> = Promise.resolve();
   constructor(private readonly app: App) {}
 
+  get metadata() { return this.app.metadataCache; }
   get vault(): Vault { return this.app.vault; }
 
   list(): Entry[] {

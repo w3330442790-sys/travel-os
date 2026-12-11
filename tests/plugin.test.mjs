@@ -27,6 +27,11 @@ function setup() {
   Object.assign(instance, {
     createEl(tag, properties = {}) {
       const node = this.ownerDocument.createElement(tag);
+      // Linkedom implements only the getter for HTMLSelectElement.value.
+      if (tag === 'select') Object.defineProperty(node,'value',{
+        get() { return this.querySelector('option[selected]')?.value || ''; },
+        set(value) { for (const option of this.options) option.selected = option.value === value; }
+      });
       if (!node.createEl) Object.setPrototypeOf(node, Object.assign(Object.getPrototypeOf(node), {
         createEl: instance.createEl, createDiv: instance.createDiv, createSpan: instance.createSpan,
         setText: instance.setText, addClass: instance.addClass, empty: instance.empty
@@ -160,4 +165,48 @@ test('the mobile Dashboard can open, switch days and display route, stay, food, 
   assert.ok(view.contentEl.querySelector('progress'));
   const css = await readFile(new URL('../styles.css', import.meta.url), 'utf8');
   assert.match(css, /@container \(max-width: 480px\)/);
+});
+
+test('reading cards open a date and mask only the stored record', async () => {
+  const env = setup();
+  const trip = await fixture(env);
+  const entry = env.store.get(trip.id);
+  const root = document.createElement('div');
+  root.createEl('h1', { text: trip.fields.name });
+  const pre = root.createEl('pre');
+  pre.createEl('code', {cls:'language-json', text:JSON.stringify(trip,null,2)});
+  const other = root.createEl('pre');
+  other.createEl('code',{cls:'language-json', text:'{"other":true}'});
+  const opened = [];
+  const render = () => compiled.exports.decorateNote(root, entry, env.store, (...args)=>opened.push(args));
+  render(); render();
+  assert.equal(root.querySelectorAll('.tos-inline').length,1);
+  assert.ok(pre.classList.contains('tos-record-data'));
+  assert.ok(!other.classList.contains('tos-record-data'));
+  root.querySelector('.tos-inline-date').click();
+  assert.deepEqual(opened[0],[trip.id,trip.fields.start]);
+});
+
+test('local diagnostics report missing dates, files and references without writes', async () => {
+  const env = setup();
+  const trip = await fixture(env);
+  trip.fields.gallery = 'missing.png|test';
+  env.store.entries.delete('test-route');
+  const before = env.fs.size;
+  const report = compiled.exports.diagnose(env.store,trip).join(' ');
+  for(const value of ['2032-08-18','missing.png','test-route']) assert.ok(report.includes(value),report);
+  assert.equal(env.fs.size,before);
+});
+
+test('mobile shortcuts and split navigation keep the selected trip', async () => {
+  const env = setup();
+  const trip = await fixture(env);
+  const view = new TravelView({app:env.app},{app:env.app,store:env.store,ready:Promise.resolve(),settings:{},online:{cached:async()=>undefined}});
+  await view.onOpen();
+  view.openTrip(trip.id,trip.fields.start);
+  assert.ok(view.contentEl.querySelector('.tos-split .tos-calendar'));
+  const dock = view.contentEl.querySelector('.tos-dock');
+  assert.equal(dock.querySelectorAll('button').length,5);
+  [...dock.querySelectorAll('button')].find(el=>el.textContent==='美食').click();
+  assert.match(view.contentEl.textContent,/面条/);
 });
